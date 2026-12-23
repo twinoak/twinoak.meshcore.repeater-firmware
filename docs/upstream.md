@@ -5,8 +5,8 @@ S-2). The pin is two lines of `platformio.ini`:
 
 ```ini
 [meshcore]
-pin = 81dbae592ffad40b4212bc0b37e82b38da08f4bc
-tag = repeater-v1.18.0
+pin = a2921870ce519bc05db29e1a8aa6d717ba19624c
+tag = repeater-v1.19.0
 ```
 
 Those two lines are the only statement of which MeshCore this is, and a bump
@@ -271,5 +271,6 @@ Newest first. A bump's own commit adds its row, so this table is written by
 | Tag | Commit | Moved on | How |
 |---|---|---|---|
 <!-- upstream.yml inserts the newest row directly under this line -->
+| `repeater-v1.19.0` | `a2921870` | 7 December 2026 | the weekly bump (`upstream.yml`), pull request below |
 | `repeater-v1.18.0` | `81dbae59` | 23 October 2026 | the first real bump; read and walked by a session (p3.5-06). The weekly workflow opened it on 19 October as pull request #26, whose CI waited for *Approve and run* and was never approved; p3.5-06 merged the workflow's commit into its own branch, re-read the eight places, walked the board and merged (`tasks/phase-3.5/reports/06.md`) |
 | `repeater-v1.17.1` | `d9296435` | 11 October 2026 | the first pin, chosen because the field repeaters and the agent firmware run it (`tasks/phase-0/reports/01.md`) |
