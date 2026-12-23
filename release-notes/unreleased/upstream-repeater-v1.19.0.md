@@ -1,1 +1,0 @@
-The repeater is built on MeshCore 1.19.0 (was 1.18.0). New from upstream: a read-only password beside the admin and guest ones, and an access list that keeps its saved entries when many people log in with a shared password.
