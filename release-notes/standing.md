@@ -1,11 +1,18 @@
 ## The Walter it goes with
 
-**`v0.1.4`** — the Walter firmware's current release, published 10 November 2026. It speaks
-**link 1.2**; this firmware speaks **link 1.3**, and 1.3 was written so that a session with a
-1.2 Walter is byte for byte and packet for packet what it was. So a unit takes this image with
-the Walter it already has, and nothing about it changes until a Walter that speaks 1.3 is on the
-other side. **This release needs no newer Walter.** A release of this repository that does need
-one says so in its own line above, and this paragraph is edited in the same pull request.
+**This image needs the box link at `1.0`, which every Walter firmware there has ever been
+speaks**: the Walter's first release, **`v0.1.0`**, spoke link 1.0, and version 1 of the link has
+only ever added to itself since. This firmware speaks **link 1.3** and answers a session in the
+highest version both boxes know, so a Walter that speaks less gets the session it always got —
+byte for byte and packet for packet. **No Walter has to be updated for this image.** The one
+thing a session below 1.3 does without is the flood scope: a flood this radio sends for its
+Walter goes out with no transport code, as every one of them did before 1.3. Walter **`v0.1.7`**
+is the first release that speaks 1.3.
+
+What stands here is a need and not news — the least Walter this image works with — so it changes
+when a release of this repository raises it and never when the Walter publishes one. A release
+that does raise it says so in its own line above, and this paragraph is edited in the same pull
+request.
 
 This repository's release workflow cannot read the Walter's repository — one token, one
 repository — so the Walter it goes with is written down here rather than looked up, and a release
