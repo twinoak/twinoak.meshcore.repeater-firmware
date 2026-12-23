@@ -23,6 +23,10 @@ path is exercised without GitHub. What is held here:
     table's `ed25519 <key id> <64 hex>` line and the 64 hexadecimal characters alone are the same
     key, a named key id that is not the key's own is refused, and the **real** keys/release.pub
     of this commit reads as the key it says it is;
+  * the line the weekly MeshCore bump leaves itself (release-notes/unreleased/upstream-<tag>.md):
+    that what .github/workflows/upstream.yml writes for a repeater tag is a line this tooling
+    takes, that a bump whose line a session rewrote gains no second file, and that the workflow
+    writes it with this code rather than with a copy of the format;
   * the hand-written top of a release body (release-notes/vX.Y.Z.md): which file a version
     names, that a release with none is refused and says what to write, that an empty one is
     refused too, that a rehearsal is not - and that **this** commit's release-notes/ holds a
@@ -921,6 +925,99 @@ class TheLinesATaskLeaves(ReleaseTestCase):
             self.assertTrue(text)
         self.assertIn("The Walter it goes with", release_notes.standing(REPO))
         self.assertIn("docs/flashing.md", release_notes.standing(REPO))
+
+
+# ---------------------------------------------- the line the weekly MeshCore bump leaves itself
+
+class TheLineAMeshCoreBumpLeaves(ReleaseTestCase):
+    """release-notes/unreleased/upstream-<tag>.md, written by .github/workflows/upstream.yml in
+    the same commit as the pin (tasks/phase-3.19/reports/01.md). Which MeshCore the repeater is
+    built on is the change a person with a radio notices most, and it is the one pull request
+    nobody writes a line in: v0.1.10's release was refused four times for want of one."""
+
+    def scratch(self, lines=()):
+        """A repository with a VERSION, a standing paragraph and release-notes/unreleased/."""
+        os.makedirs(os.path.join(self.tmp, *release_notes.UNRELEASED_DIR.split("/")),
+                    exist_ok=True)
+        self.write(os.path.join(self.tmp, version_module.VERSION_FILE), "0.1.4\n")
+        self.write(os.path.join(self.tmp, *release_notes.STANDING_FILE.split("/")),
+                   "## The Walter it goes with\n\n`v9.9.9`, docs/flashing.md.\n")
+        for name, text in lines:
+            self.write(os.path.join(self.tmp, *release_notes.UNRELEASED_DIR.split("/"), name),
+                       text)
+        return self.tmp
+
+    def waiting(self, repo):
+        return sorted(name for name in
+                      os.listdir(os.path.join(repo, *release_notes.UNRELEASED_DIR.split("/")))
+                      if name.endswith(".md"))
+
+    def test_the_line_the_weekly_bump_writes_passes_line_of(self):
+        """The acceptance criterion of p3.19-01: whatever the workflow writes for a tag of
+        today's form is a line the release tooling takes - one line, plain words, inside the
+        bound - because write_upstream_note reads it back out through line_of itself."""
+        repo = self.scratch()
+        path, line, written = release_notes.write_upstream_note(
+            "repeater-v1.19.0", "repeater-v1.18.0", repo)
+        self.assertTrue(written)
+        self.assertEqual(path, "release-notes/unreleased/upstream-repeater-v1.19.0.md")
+        self.assertEqual(line, "The repeater is built on MeshCore 1.19.0 (was 1.18.0).")
+        self.assertEqual(release_notes.line_of("upstream-repeater-v1.19.0.md", repo), line)
+        self.assertLessEqual(len(line), release_notes.MAX_LINE)
+        self.assertEqual(self.waiting(repo), ["upstream-repeater-v1.19.0.md"])
+
+    def test_a_bump_whose_line_is_already_there_gains_no_second_file(self):
+        """A red bump is taken over by a session, which keeps or rewrites the line on the branch
+        the workflow pushed (tasks/sync/TEMPLATE.md). Asked again for the same bump, this leaves
+        that file exactly as it is: one bump, one line, and the rewritten one wins."""
+        rewritten = ("The repeater is built on MeshCore 1.19.0 (was 1.18.0), and a shared "
+                     "password no longer costs the access list its saved entries.\n")
+        repo = self.scratch([("upstream-repeater-v1.19.0.md", rewritten)])
+        path, line, written = release_notes.write_upstream_note(
+            "repeater-v1.19.0", "repeater-v1.18.0", repo)
+        self.assertFalse(written)
+        self.assertEqual(path, "release-notes/unreleased/upstream-repeater-v1.19.0.md")
+        self.assertEqual(line, rewritten.strip())
+        self.assertEqual(self.waiting(repo), ["upstream-repeater-v1.19.0.md"])
+
+    def test_the_file_is_named_for_the_tag_and_the_line_names_both(self):
+        self.assertEqual(release_notes.upstream_note_name("repeater-v1.20.3"),
+                         "upstream-repeater-v1.20.3.md")
+        self.assertEqual(release_notes.upstream_release("repeater-v1.20.3"), "1.20.3")
+        self.assertEqual(release_notes.upstream_line("repeater-v1.20.3", "repeater-v1.19.0"),
+                         "The repeater is built on MeshCore 1.20.3 (was 1.19.0).")
+
+    def test_a_tag_that_is_not_a_repeater_tag_is_refused(self):
+        for tag in ("", None, "v1.19.0", "repeater-v1.19", "companion-v1.19.0", "repeater-1.19.0"):
+            with self.assertRaises(release_notes.NotesError) as caught:
+                release_notes.upstream_note_name(tag)
+            self.assertIn("repeater-vX.Y.Z", str(caught.exception))
+
+    def test_the_tag_the_pin_is_already_on_is_refused(self):
+        with self.assertRaises(release_notes.NotesError) as caught:
+            release_notes.upstream_line("repeater-v1.19.0", "repeater-v1.19.0")
+        self.assertIn("no bump", str(caught.exception))
+
+    def test_it_is_a_waiting_line_like_any_other(self):
+        """And so a green bump can be released as it is: the gate's refusal is "nothing waiting",
+        and this is something waiting (tools/release/gate.py)."""
+        repo = self.scratch()
+        release_notes.write_upstream_note("repeater-v1.19.0", "repeater-v1.18.0", repo)
+        top = release_notes.compiled_top(repo)
+        self.assertIn("- The repeater is built on MeshCore 1.19.0 (was 1.18.0).", top)
+        version, lines = gate.refusals(repo, "main", "", ())
+        self.assertEqual([name for name, _ in lines], ["upstream-repeater-v1.19.0.md"])
+
+    def test_the_workflow_leaves_it_in_the_commit_that_moves_the_pin(self):
+        """The workflow and this code cannot drift apart: upstream.yml writes the line with
+        release_notes.py and commits the path that command gives it, rather than carrying a second
+        copy of the format or of the file name."""
+        with open(os.path.join(REPO, ".github", "workflows", "upstream.yml"),
+                  "r", encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("release_notes.py upstream", text)
+        self.assertIn("--tag \"$TAG\" --previous-tag \"$PREVIOUS_TAG\"", text)
+        self.assertIn("git add platformio.ini docs/upstream.md \"$NOTE_PATH\"", text)
 
 
 # ------------------------------------------------------- the notes of a release, as published
