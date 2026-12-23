@@ -226,6 +226,14 @@ section. A change nobody can see — a test, a refactoring, a workflow, a docume
 — writes **no** file. If you are not sure, ask what somebody who looks after a
 repeater would do differently; if the answer is *nothing*, there is no line.
 
+**The weekly MeshCore bump writes its own**, because nobody spends a session on
+a green one: `.github/workflows/upstream.yml` leaves
+`release-notes/unreleased/upstream-<tag>.md` — *The repeater is built on
+MeshCore 1.19.0 (was 1.18.0).* — in the same commit as the pin, so a green bump
+can be released as it is ([`docs/upstream.md`](upstream.md), tier one). Before
+December 2026 it left none, and `v0.1.10` was refused four times for want of
+it.
+
 A release body is then two parts, in this order:
 
 1. **the top this repository compiles**: the waiting lines, in the order the

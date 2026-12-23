@@ -4,6 +4,7 @@
     python tools/release/release_notes.py top     > out/NOTES.md   (the body's top, as published)
     python tools/release/release_notes.py lines                    (the waiting lines, in order)
     python tools/release/release_notes.py move                     (after a release: publish, move on)
+    python tools/release/release_notes.py upstream --tag repeater-v1.19.0 --previous-tag repeater-v1.18.0
 
 **A task that changes something a person with a radio will notice leaves one line**, in its own
 pull request, as `release-notes/unreleased/<task>.md`: one line, at most 240 characters, plain
@@ -11,6 +12,13 @@ words, about what will be noticed rather than about what was done. A change nobo
 test, a refactoring, a workflow, a document - leaves no file (tasks/RUNBOOK.md section 2). Nothing
 is summarised afterwards, because the moment the change is made is the only moment anybody knows
 what it looks like from outside.
+
+**The weekly MeshCore bump leaves one too**, and nobody spends a session on it: `upstream` above
+writes `release-notes/unreleased/upstream-<tag>.md` out of the two tags, and
+`.github/workflows/upstream.yml` runs it in the commit that moves the pin, so a green bump can be
+released as it is. Which MeshCore a repeater is built on is the change a person with a radio
+notices most, and before this the one pull request nobody writes a line in was that one: the
+release of v0.1.10 was refused four times for want of it (tasks/phase-3.19/reports/01.md).
 
 A release body is then two parts, in this order (docs/release.md, *The notes*):
 
@@ -134,6 +142,72 @@ def line_of(name, repo=REPO):
         raise NotesError("%s begins with %r; a release note is plain words - no list marker, no "
                          "heading, no table (tasks/RUNBOOK.md section 2)." % (relative, text[0]))
     return text
+
+
+# ------------------------------------------------------ the line the weekly MeshCore bump leaves
+
+# `repeater-v1.19.0` - the tag family this firmware is built on (spec/SYSTEM.md S-2,
+# docs/upstream.md). `[meshcore].tag` of platformio.ini is one of these and nothing else, and
+# tools/upstream-check.ps1 compares them by the X.Y.Z.
+UPSTREAM_TAG = re.compile(r"^repeater-v(\d+\.\d+\.\d+)$")
+
+
+def upstream_release(tag):
+    """`1.19.0` of `repeater-v1.19.0`: which MeshCore release a repeater tag names."""
+    match = UPSTREAM_TAG.match((tag or "").strip())
+    if not match:
+        raise NotesError("%r is not a MeshCore repeater tag (repeater-vX.Y.Z), and the pin is "
+                         "always one of those (docs/upstream.md)." % tag)
+    return match.group(1)
+
+
+def upstream_note_name(tag):
+    """What the bump's own line is called: upstream-<tag>.md, one file per tag.
+
+    The name is the tag's, so a second call for the same bump finds the file the first one wrote
+    rather than leaving a second line saying the same thing (write_upstream_note).
+    """
+    upstream_release(tag)
+    return "upstream-%s.md" % tag.strip()
+
+
+def upstream_line(tag, previous_tag):
+    """The one sentence a bump leaves: which MeshCore the repeater is built on, and which it was.
+
+    Not a list of what upstream changed - the bump's pull request body carries their commits, and
+    a person who wants more than this in the notes edits the file before merging it
+    (docs/upstream.md, tier one).
+    """
+    now, before = upstream_release(tag), upstream_release(previous_tag)
+    if now == before:
+        raise NotesError("%s is the tag the pin is already on, so there is no bump to write a "
+                         "line about." % tag)
+    return "The repeater is built on MeshCore %s (was %s)." % (now, before)
+
+
+def write_upstream_note(tag, previous_tag, repo=REPO):
+    """Put the bump's line in release-notes/unreleased/, unless it is already there.
+
+    Returns (the path relative to the repository, the line that is now in it, whether this call
+    wrote it). A bump that a session has taken over - a red one, tasks/sync/TEMPLATE.md - may have
+    had its line rewritten by hand on the branch, and this must not add a second file beside it:
+    an existing one is left exactly as it is and its line read back out.
+
+    What is written is read back through `line_of`, so a line this ever generates that the format
+    would refuse fails here, in the workflow that wrote it, and not at the release.
+    """
+    name = upstream_note_name(tag)
+    line = upstream_line(tag, previous_tag)
+    directory = unreleased_dir(repo)
+    path = os.path.join(directory, name)
+    relative = "%s/%s" % (UNRELEASED_DIR, name)
+    if os.path.exists(path):
+        return relative, line_of(name, repo), False
+    if not os.path.isdir(directory):
+        os.makedirs(directory)
+    with open(path, "wb") as fh:
+        fh.write((line + "\n").encode("utf-8"))
+    return relative, line_of(name, repo), True
 
 
 def _git(repo, arguments):
@@ -283,16 +357,35 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="The top of a release's body, from %s/ and %s."
                     % (UNRELEASED_DIR, STANDING_FILE))
-    parser.add_argument("what", choices=("top", "lines", "move"),
-                        help="top: the body's top. lines: the waiting lines. move: publish them")
+    parser.add_argument("what", choices=("top", "lines", "move", "upstream"),
+                        help="top: the body's top. lines: the waiting lines. move: publish them. "
+                             "upstream: leave the MeshCore bump's own line")
     parser.add_argument("--repo", default=REPO, help="the repository root")
     parser.add_argument("--version", default=None,
                         help="the version being released; VERSION's own unless given")
     parser.add_argument("--rehearsal", action="store_true",
                         help="top: nothing waiting is a line saying so rather than a refusal")
+    parser.add_argument("--tag", default="",
+                        help="upstream: the MeshCore tag being adopted, repeater-vX.Y.Z")
+    parser.add_argument("--previous-tag", default="",
+                        help="upstream: the tag the pin is moving off")
+    parser.add_argument("--github-output", action="store_true",
+                        help="upstream: also append note_path/note_line/note_written to "
+                             "$GITHUB_OUTPUT, for .github/workflows/upstream.yml")
     args = parser.parse_args(argv)
 
     try:
+        if args.what == "upstream":
+            path, line, written = write_upstream_note(args.tag, args.previous_tag, args.repo)
+            print("%s: %s" % (path, line) if written
+                  else "%s is already there and is left as it is: %s" % (path, line))
+            output = os.environ.get("GITHUB_OUTPUT", "")
+            if args.github_output and output:
+                with open(output, "a", encoding="utf-8") as fh:
+                    fh.write("note_path=%s\n" % path)
+                    fh.write("note_line=%s\n" % line)
+                    fh.write("note_written=%s\n" % ("true" if written else "false"))
+            return 0
         if args.what == "top":
             _write_utf8(top(args.repo, args.version, require=not args.rehearsal))
         elif args.what == "lines":

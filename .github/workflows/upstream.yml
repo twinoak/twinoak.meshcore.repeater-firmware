@@ -4,10 +4,13 @@
 # three tiers (docs/upstream.md). This is the first and the common one: weekly, and on demand,
 # this looks at meshcore-dev/MeshCore's repeater-v* tags - the family our [meshcore].tag is from.
 # When there is one newer than the pin in platformio.ini it opens a branch upstream/<tag> that
-# moves `pin` and `tag`, and a pull request "MeshCore <tag>" whose body is upstream's commits
-# between the two pins. CI (ci.yml - tools/verify.ps1, nothing else) runs on that pull request
-# like any other; green means the bump built for every board, the native tests still pass and the
-# release still assembles, and a person merges it. Nobody spends a session on a green bump.
+# moves `pin` and `tag`, adds the row to the pin's history and leaves the bump's one release line
+# in release-notes/unreleased/upstream-<tag>.md, and a pull request "MeshCore <tag>" whose body is
+# upstream's commits between the two pins. CI (ci.yml - tools/verify.ps1, nothing else) runs on
+# that pull request like any other; green means the bump built for every board, the native tests
+# still pass and the release still assembles, and a person merges it. Nobody spends a session on a
+# green bump - and since the line is in the commit, nobody has to add one to release it either
+# (tasks/phase-3.19/reports/01.md: v0.1.10 was refused four times for want of it).
 #
 # Red is tier two, and the one command for it is tools/new-sync-task.ps1 (docs/upstream.md).
 #
@@ -23,8 +26,10 @@
 #
 # REHEARSAL. With the pin_tag input this workflow proves itself without waiting for upstream: it
 # pushes a throwaway base branch whose pin is that older tag, then does the real thing on top of
-# it and opens the pull request between the two. Close the pull request and delete both branches
-# afterwards - the rehearsal is a test, not a bump.
+# it and opens the pull request between the two. The bump's branch is upstream/rehearsal-<tag>
+# then and not upstream/<tag>, so that a rehearsal is not blocked by the merged bump branch of
+# that tag still being on origin. Close the pull request and delete both branches afterwards -
+# the rehearsal is a test, not a bump.
 
 name: upstream
 
@@ -51,7 +56,9 @@ jobs:
   bump:
     name: is there a newer MeshCore?
     # On GitHub's own machine, like every job here (tools/ci/check-runners.ps1 is the rule). It
-    # calls git, sed, awk, date, pwsh and gh, all of which actions/runner-images carries.
+    # calls git, sed, awk, date, python3, pwsh and gh, all of which actions/runner-images carries.
+    # The python3 is tools/release/release_notes.py, the standard library only, for the one line
+    # the bump leaves: the format of that line is held in one place and not transcribed here.
     #
     # It writes nowhere but its workspace and $RUNNER_TEMP. The three files it used to put in
     # /tmp - the blobless clone of upstream, the pull request's body and the rewritten page - are
@@ -136,7 +143,17 @@ jobs:
         if: steps.check.outputs.newer == 'true'
         run: |
           set -euo pipefail
-          name="upstream/${{ steps.check.outputs.tag }}"
+          # A rehearsal gets its own name. A merged bump's branch stays on origin until somebody
+          # deletes it, and while it is there a rehearsal of that same tag used to see it, call it
+          # the open bump and do nothing at all - so the one run that proves this workflow could
+          # not be made for a month after every bump (tasks/phase-3.19/reports/01.md). The pair a
+          # rehearsal leaves is upstream/rehearsal-base-<pin_tag> and upstream/rehearsal-<tag>,
+          # both named for what they are, and both to be deleted afterwards.
+          if [ -n "${PIN_TAG:-}" ]; then   # :- because set -u, and a schedule has no input at all
+            name="upstream/rehearsal-${{ steps.check.outputs.tag }}"
+          else
+            name="upstream/${{ steps.check.outputs.tag }}"
+          fi
           if git ls-remote --exit-code --heads origin "$name" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "$name is already on origin - its pull request is the open bump." >> "$GITHUB_STEP_SUMMARY"
@@ -144,6 +161,26 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      # The line this bump leaves for the release, written before the body below so that the body
+      # can quote the line that is really in the commit rather than a second copy of it. Which
+      # MeshCore the repeater is built on is the change a person with a radio notices most, and
+      # this is the one pull request nobody writes a line in - so the release of v0.1.10 was
+      # refused four times for want of one and the line was added by hand
+      # (tasks/phase-3.19/reports/01.md). tools/release/release_notes.py holds the format, writes
+      # one file per tag, and leaves an existing one exactly as it is: a bump a session has taken
+      # over may have had its line rewritten on the branch, and it keeps that line rather than
+      # gaining a second file (tasks/sync/TEMPLATE.md).
+      - name: The release line this bump leaves
+        id: note
+        if: steps.check.outputs.newer == 'true' && steps.branch.outputs.exists == 'false'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.check.outputs.previous_tag }}
+        run: |
+          set -euo pipefail
+          python3 tools/release/release_notes.py upstream \
+            --tag "$TAG" --previous-tag "$PREVIOUS_TAG" --github-output
 
       # A blobless clone: every commit, no file contents. Enough for the log and quick.
       - name: What upstream changed
@@ -153,6 +190,8 @@ jobs:
           UPSTREAM: ${{ steps.upstream.outputs.url }}
           PREVIOUS: ${{ steps.check.outputs.previous_sha }}
           NEW: ${{ steps.check.outputs.sha }}
+          NOTE_PATH: ${{ steps.note.outputs.note_path }}
+          NOTE_LINE: ${{ steps.note.outputs.note_line }}
         run: |
           set -euo pipefail
           git clone --quiet --filter=blob:none --no-checkout "$UPSTREAM" "$RUNNER_TEMP/meshcore"
@@ -164,6 +203,18 @@ jobs:
             echo '```'
             git -C "$RUNNER_TEMP/meshcore" log --oneline --no-decorate "$PREVIOUS..$NEW" || echo "(the two pins are not on one line of history; see the tags)"
             echo '```'
+            echo
+            echo "**The release note is in this commit**, as \`$NOTE_PATH\`:"
+            echo
+            echo "> $NOTE_LINE"
+            echo
+            echo "One sentence out of the two tags, which is what a release of this bump will say"
+            echo "about it - no list of upstream's changes, because that list is the one above and a"
+            echo "release body is not read the way a commit log is. **Edit that file on this branch**"
+            echo "before merging if this bump deserves more than the sentence; a session that takes a"
+            echo "red bump over keeps or rewrites the line and adds no second file. Either way a green"
+            echo "bump can be released as it is, which before December it could not: a release is"
+            echo "refused when no line is waiting (\`docs/release.md\`, *The notes*)."
             echo
             echo "CI on this pull request is the test - \`tools/verify.ps1\`, which is every board"
             echo "environment's build, the native tests, the check of \`spec/\` and a dry run of the"
@@ -200,6 +251,7 @@ jobs:
           TAG: ${{ steps.check.outputs.tag }}
           NEW: ${{ steps.check.outputs.sha }}
           BASE: ${{ steps.rehearsal.outputs.base }}
+          NOTE_PATH: ${{ steps.note.outputs.note_path }}
         run: |
           set -euo pipefail
           git checkout -B "${{ steps.branch.outputs.name }}"
@@ -215,7 +267,11 @@ jobs:
           awk -v m="$marker" -v r="$row" '{ print } index($0, m) { print r }' docs/upstream.md > "$RUNNER_TEMP/upstream.md"
           mv "$RUNNER_TEMP/upstream.md" docs/upstream.md
           git diff --stat
-          git add platformio.ini docs/upstream.md
+          # The pin, the page's history row and the release line, in the one commit: a bump that
+          # is merged without a session is still a bump somebody can release (docs/release.md,
+          # *The notes*). The step above wrote that file into this workspace before the branch
+          # was made, and an untracked file is still here after `git checkout -B`.
+          git add platformio.ini docs/upstream.md "$NOTE_PATH"
           git commit -m "MeshCore $TAG"
           # Not --force: the step above established that this branch is not on origin, so a push
           # that is not a fast-forward means something else is there and this job should stop.
@@ -230,6 +286,7 @@ jobs:
             --head "${{ steps.branch.outputs.name }}" \
             --base "${BASE:-main}"
           {
-            echo "Opened **MeshCore $TAG** from \`${{ steps.branch.outputs.name }}\` onto \`${BASE:-main}\`."
+            echo "Opened **MeshCore $TAG** from \`${{ steps.branch.outputs.name }}\` onto \`${BASE:-main}\`,"
+            echo "with the release line in \`$NOTE_PATH\`."
             echo "CI on it is the test; \`docs/upstream.md\` says what green and red mean."
           } >> "$GITHUB_STEP_SUMMARY"

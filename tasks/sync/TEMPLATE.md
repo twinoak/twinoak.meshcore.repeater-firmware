@@ -104,6 +104,17 @@ it, and the pull request is already open, so CI runs on every push.
 7. **Add the row to the pin's history** in `docs/upstream.md` if the workflow's
    own commit did not (it does, for a bump it opened), and say in that row's
    *How* column that it took a session.
+8. **The release line is already there — keep it or rewrite it, in place.** The
+   workflow's own commit left `release-notes/unreleased/upstream-{{TAG}}.md`,
+   one sentence saying which MeshCore the repeater is now built on
+   (`docs/upstream.md`, tier one). That file is this bump's line: leave it as it
+   is, or rewrite that one line — a bump a session had to do is often one a
+   person with a radio notices more than the sentence says, and this is where
+   that is said. **Never a second file for the same bump**, and never a line of
+   your own beside it: one bump, one line, at most 240 characters, plain words,
+   naming no task and no section (`tasks/RUNBOOK.md` §2, `docs/release.md`,
+   *The notes*). If the workflow's commit somehow left none, write it:
+   `python tools/release/release_notes.py upstream --tag {{TAG}} --previous-tag <the old tag>`.
 
 ## The rails that must survive this bump
 
@@ -132,6 +143,7 @@ gets quietly lost:
 - [ ] Each of the nine places of `docs/upstream.md` read at the new tag, and the report says for each: *unchanged*, or *changed: was X, is now Y*.
 - [ ] Every test written from upstream's source re-checked against the new tag's source, and the rails above each named in the report with the test or the grep that holds it.
 - [ ] The report says what upstream changed **that mattered** — not "the pin moved", but which of their commits this session had to answer.
+- [ ] `release-notes/unreleased/upstream-{{TAG}}.md` is one line — the workflow's or this session's rewriting of it — and no second line was left for this bump.
 - [ ] If the application region moved: its own paragraph in the report, and the new `app_region` named, because the Walter has to be told (`spec/SYSTEM.md` S-5).
 
 ## Out of scope

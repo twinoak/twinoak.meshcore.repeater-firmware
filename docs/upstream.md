@@ -103,12 +103,12 @@ into two deleted template tags.
 ## What a bump costs today
 
 **Nothing, when nothing of upstream's that we rely on moved.** Outside
-`[meshcore]` and the pin's history at the bottom of this page — and the
-workflow's own commit writes both — no file of this repository states which
-MeshCore release this is, so a bump that compiles for every board and passes
-the native tests arrives **green**, and a person merges it. No session, no
-task, no branch of ours. That is tier one, and it is meant to be the common
-case.
+`[meshcore]`, the pin's history at the bottom of this page and the one release
+line the bump leaves — and the workflow's own commit writes all three — no file
+of this repository states which MeshCore release this is, so a bump that
+compiles for every board and passes the native tests arrives **green**, and a
+person merges it and can release it. No session, no task, no branch of ours.
+That is tier one, and it is meant to be the common case.
 
 The two files that used to name the release say what they mean instead
 (`tasks/phase-3.2/reports/01.md`):
@@ -159,14 +159,32 @@ is public — README.md, *Where CI runs*):
    `[meshcore].url` names and compares the newest `repeater-vX.Y.Z` with the
    pin. Nothing newer: it says so in the run summary and stops.
 2. Something newer: a branch `upstream/<tag>` whose one commit moves `pin` and
-   `tag` and adds the row to *The pin's history* at the bottom of this page,
-   pushed, and a pull request **MeshCore \<tag\>** whose body is
-   `git log --oneline <old>..<new>` of upstream's tree — what changed, in their
-   words.
+   `tag`, adds the row to *The pin's history* at the bottom of this page and
+   leaves the bump's own release line in
+   `release-notes/unreleased/upstream-<tag>.md`, pushed, and a pull request
+   **MeshCore \<tag\>** whose body is `git log --oneline <old>..<new>` of
+   upstream's tree — what changed, in their words — and quotes that line.
 3. CI runs on it like any pull request: `tools/verify.ps1` and nothing else, so
    **green means the bump built for every board, the native tests still pass,
    `spec/` still matches its manifest and the release still assembles.** A
    person merges it. Red is tier two.
+
+**The line, and why it is in that commit.** Which MeshCore a repeater is built
+on is the change a person with a radio notices most, and a release is refused
+when no line is waiting (`docs/release.md`, *The notes*). A task leaves its line
+in its own pull request — and the bump's pull request is a workflow's, which used
+to leave none, so the one change nobody spends a session on was the one that
+could not be released by itself: on 23 December 2026 the release of `v0.1.10`
+was refused four times and the line was written by hand (pull request #71,
+`tasks/phase-3.19/reports/01.md`). It is now in the commit that moves the pin,
+written out of the two tags by
+[`tools/release/release_notes.py`](../tools/release/release_notes.py) —
+*The repeater is built on MeshCore 1.19.0 (was 1.18.0).*, one sentence and no
+list of upstream's changes, since the pull request body is that list. **So a
+green bump can be released as it is.** A bump that deserves more than the
+sentence has that file edited on its branch before the merge; a session that
+takes a red bump over keeps or rewrites the line and adds no second file
+(`tasks/sync/TEMPLATE.md`).
 
 Only one bump is open at a time: if `upstream/<tag>` is already on `origin`,
 the workflow leaves it alone and says which pull request the open bump is.
@@ -195,9 +213,14 @@ You can ask the same question yourself, at any time, without a runner:
 
 And the whole workflow can be rehearsed without waiting for upstream: *Run
 workflow* with `pin_tag = repeater-v1.17.0` pushes a throwaway base branch
-pinned at that tag and opens the real pull request on top of it, so the diff and
-the commit list are the ones a real bump would show. Close the pull request and
-delete both branches afterwards — a rehearsal is a test, not a bump.
+pinned at that tag and opens the real pull request on top of it, so the diff,
+the commit list and the release line are the ones a real bump would show. The
+two branches it leaves are `upstream/rehearsal-base-<pin_tag>` and
+`upstream/rehearsal-<tag>` — the bump's own branch is named for the rehearsal so
+that a merged bump's `upstream/<tag>`, which stays on `origin` until somebody
+deletes it, does not look like an open bump and stop the rehearsal dead. Close
+the pull request and delete both branches afterwards — a rehearsal is a test,
+not a bump.
 
 ## Tier two — a red bump is one command
 
@@ -210,7 +233,8 @@ It writes `tasks/sync/NN-meshcore-<tag>.md` from
 [`tasks/sync/TEMPLATE.md`](../tasks/sync/TEMPLATE.md) — the tag, the pull
 request, the failing log, and the standing instructions: read what upstream
 changed, re-read the nine places, bring the code to the new API, keep the
-rails, verify locally, and say in the report what upstream changed that
+rails, keep or rewrite the release line the workflow's commit already left,
+verify locally, and say in the report what upstream changed that
 mattered. It adds the row the driver's table needs and changes nothing else:
 the pin was already moved by the branch the workflow pushed, and the session
 works **on that branch** (`upstream/<tag>`) rather than branching from `main`.

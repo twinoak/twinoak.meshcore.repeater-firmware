@@ -81,7 +81,11 @@ Say in the report that the task was done in more than one session.
   release it publishes, so a line not written here is a change nobody is told
   about. A task that changes what *The Walter it goes with* says, or anything
   else no manifest can generate, edits `release-notes/standing.md` in the same
-  pull request.
+  pull request. **A sync task writes no new file**: the MeshCore bump's line is
+  already in the commit the workflow pushed, as
+  `release-notes/unreleased/upstream-<tag>.md`, and that session keeps it or
+  rewrites it in place — never a second line for the same bump
+  (`tasks/sync/TEMPLATE.md`, `docs/upstream.md` tier one).
 - **One command verifies the repository: `tools/verify.ps1`** (phase 0's task
   01 writes it; until it exists, the task's own commands are the
   verification). It runs what CI runs — every board environment's build, the
