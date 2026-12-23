@@ -248,6 +248,18 @@ A release body is then two parts, in this order:
    the application region, and where to read about flashing one — with a `---`
    between the two.
 
+**The standing paragraph says a need, not news.** *The Walter it goes with*
+names the least box-link version an image works with and the Walter release that
+first spoke it — never which Walter release is the newest, and never a date,
+because this repository cannot see the other's releases and a release of this one
+is not published again when the other box publishes; the task that raises the
+need edits the paragraph in the same pull request. `current`, `currently`,
+`newest`, `latest` and a date are refused in that file wherever the notes are
+read (`check_standing` of `tools/release/release_notes.py`), which is why the
+paragraph `v0.1.5` to `v0.1.10` carry — a Walter release called *the current
+release*, with the day it came out — could not be written today; what those
+releases said is left exactly as they said it.
+
 Once the release is out, the lines become `release-notes/vX.Y.Z.md`: a
 release's body as it was published, which is what the four tops written by hand
 for `v0.1.0` to `v0.1.3` are. Nothing there is ever edited afterwards.

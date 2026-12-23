@@ -27,6 +27,11 @@ path is exercised without GitHub. What is held here:
     that what .github/workflows/upstream.yml writes for a repeater tag is a line this tooling
     takes, that a bump whose line a session rewrote gains no second file, and that the workflow
     writes it with this code rather than with a copy of the format;
+  * the standing paragraph (release-notes/standing.md), which every release body repeats: that
+    it names the Walter an image NEEDS - the least link version and the release that first spoke
+    it - and that a release of the day, a word of the one list, or a date in any form this project
+    writes one is refused on the commit that writes it; and that a release already published still
+    says what it said, old paragraph and all;
   * the hand-written top of a release body (release-notes/vX.Y.Z.md): which file a version
     names, that a release with none is refused and says what to write, that an empty one is
     refused too, that a rehearsal is not - and that **this** commit's release-notes/ holds a
@@ -925,6 +930,90 @@ class TheLinesATaskLeaves(ReleaseTestCase):
             self.assertTrue(text)
         self.assertIn("The Walter it goes with", release_notes.standing(REPO))
         self.assertIn("docs/flashing.md", release_notes.standing(REPO))
+
+
+class TheStandingParagraph(ReleaseTestCase):
+    """release-notes/standing.md, under every release's lines: a **need** - the least Walter an
+    image works with - and never news. From November it named the Walter release of the day and
+    the day it came out, and v0.1.10 went out on that sentence with the Walter six releases
+    further on (tasks/phase-3.19/02-the-walter-it-needs.md). `release_notes.check_standing` is
+    what keeps it so, and `standing` calls it, so a paragraph that goes back to news fails on the
+    commit that writes it rather than in a release body somebody reads weeks later."""
+
+    def scratch(self, standing):
+        """A repository whose only interesting file is that standing paragraph."""
+        os.makedirs(os.path.join(self.tmp, release_notes.NOTES_DIR), exist_ok=True)
+        self.write(os.path.join(self.tmp, *release_notes.STANDING_FILE.split("/")), standing)
+        return self.tmp
+
+    def test_a_walter_release_called_current_is_refused(self):
+        """The sentence that was there: *the Walter firmware's current release*."""
+        repo = self.scratch("## The Walter it goes with\n\n**`v0.1.4`** - the Walter "
+                            "firmware's current release. It speaks link 1.2.\n")
+        with self.assertRaises(release_notes.NotesError) as caught:
+            release_notes.standing(repo)
+        message = str(caught.exception)
+        self.assertIn("'current'", message)
+        self.assertIn(release_notes.STANDING_FILE, message)
+        self.assertIn("needs", message)
+
+    def test_a_date_is_refused_in_every_form_this_project_writes_one(self):
+        """*published 10 November 2026* and the three other ways a day gets written down."""
+        for dated in ("published 10 November 2026", "published November 2026",
+                      "published 2026-11-10", "published 10/11/2026", "published in 2026"):
+            repo = self.scratch("## The Walter it goes with\n\nWalter `v0.1.0`, %s.\n" % dated)
+            with self.assertRaises(release_notes.NotesError) as caught:
+                release_notes.standing(repo)
+            self.assertIn("A need has no date", str(caught.exception), dated)
+
+    def test_every_word_of_the_one_list_is_refused(self):
+        """The words are release_notes.STANDING_FORBIDDEN_WORDS and are written nowhere else, so
+        this reads them off that list rather than repeating it."""
+        for word in release_notes.STANDING_FORBIDDEN_WORDS:
+            repo = self.scratch("## The Walter it goes with\n\nWalter `v0.1.0` is the %s one.\n"
+                                % word)
+            with self.assertRaises(release_notes.NotesError) as caught:
+                release_notes.standing(repo)
+            self.assertIn(repr(word), str(caught.exception).lower())
+
+    def test_a_month_in_a_sentence_is_not_a_date(self):
+        """`the application region an update may write` is a sentence this very file has: a
+        month's name is a date only with a number beside it."""
+        release_notes.check_standing("The application region an update may write is below.")
+        release_notes.check_standing("A unit takes this image with the Walter it has.")
+
+    def test_a_version_is_not_a_date(self):
+        """What the paragraph is made of: link versions and release numbers, which never go
+        stale, and which none of the date patterns may mistake for a day."""
+        release_notes.check_standing("This image needs link `1.0`; Walter `v0.1.7` speaks 1.3, "
+                                     "and MeshCore 1.19.0 is under it.")
+
+    def test_this_repositorys_paragraph_names_the_walter_the_image_needs(self):
+        """The real release-notes/standing.md of this commit: the least link version, the Walter
+        release that first spoke it, and no news. `standing` runs the check, so this failing means
+        the file has gone back to naming a release of the day."""
+        text = release_notes.standing(REPO)
+        self.assertIn("The Walter it goes with", text)
+        self.assertIn("needs", text)
+        self.assertIn("1.0", text)          # the least link version this image speaks
+        self.assertIn("`v0.1.0`", text)     # the Walter release that first spoke it
+        for word in release_notes.STANDING_FORBIDDEN_WORDS:
+            self.assertNotRegex(text.lower(), r"\b%s\b" % word)
+
+    def test_what_a_release_said_is_what_it_said(self):
+        """A published release-notes/vX.Y.Z.md carries the standing paragraph of its own day -
+        v0.1.5 to v0.1.10 carry the one that named a current release and a date - and nothing
+        here rewrites one: `hand_written` reads them and the check is not on that path."""
+        named = []
+        for name in release_notes.published(REPO):
+            with io.open(os.path.join(REPO, release_notes.NOTES_DIR, name),
+                         encoding="utf-8") as fh:
+                if "current release" in fh.read():
+                    named.append(name)
+        self.assertTrue(named, "no published notes carry the old paragraph any more")
+        for name in named:
+            version = name[1:-3]
+            self.assertIn("current release", release_notes.hand_written(version, REPO))
 
 
 # ---------------------------------------------- the line the weekly MeshCore bump leaves itself

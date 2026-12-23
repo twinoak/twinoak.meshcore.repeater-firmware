@@ -24,7 +24,9 @@ A release body is then two parts, in this order (docs/release.md, *The notes*):
 
   1. **this**: the waiting lines, in the order the tasks merged, and under them
      `release-notes/standing.md` - what every hand-written top used to repeat and no manifest can
-     generate, *The Walter it goes with* first among it, which the task that changes it edits;
+     generate, *The Walter it goes with* first among it, which the task that changes it edits. It
+     writes down a **need** - the least Walter an image works with - and not news: `current`,
+     `latest` and a date are refused there (`check_standing`, docs/release.md);
   2. **what the tooling generates** from the manifest - which MeshCore this is, the files, what
      each one is for, the application region, where the flashing guide is - which
      `.github/workflows/release.yml` appends after this.
@@ -56,6 +58,31 @@ NOTES_DIR = "release-notes"
 UNRELEASED_DIR = "release-notes/unreleased"
 STANDING_NAME = "standing.md"
 STANDING_FILE = "release-notes/standing.md"
+
+# What the standing paragraph may not say. It is repeated in the body of every release and is
+# edited by no release, so what it writes down must be a **need** - the least Walter this image
+# works with - and never news: a Walter release called *the current one*, or the day it came out,
+# is true when it is typed and wrong by the other repository's next release, which nothing here
+# can see. It said exactly that from November until v0.1.10 went out naming a Walter six releases
+# behind (tasks/phase-3.19/02-the-walter-it-needs.md; docs/release.md, *The notes*). The words are
+# this list and nowhere else; `currently` is in it because `\bcurrent\b` does not match it.
+STANDING_FORBIDDEN_WORDS = ("current", "currently", "newest", "latest")
+
+# And a date, in the forms this project writes one. A month's name counts only with a number
+# beside it, because `an update may write` is a sentence this file has and not a date; a version
+# is not a date either, and none of these matches `v0.1.7` or `link 1.3`.
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
+          "october", "november", "december")
+_MONTH = "(?:" + "|".join(MONTHS) + ")"
+STANDING_DATES = (
+    ("a day and a month, as in 10 November",
+     re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+" + _MONTH + r"\b", re.IGNORECASE)),
+    ("a month and a year, as in November 2026",
+     re.compile(r"\b" + _MONTH + r",?\s+\d{1,4}\b", re.IGNORECASE)),
+    ("a date as in 2026-11-10", re.compile(r"\b\d{4}-\d{1,2}-\d{1,2}\b")),
+    ("a date as in 10/11/2026", re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b")),
+    ("a year, as in 2026", re.compile(r"\b(?:19|20)\d{2}\b")),
+)
 
 # One line, and a bound on it: a release body that opens with a wall of text is one nobody reads,
 # and the generated part below it already says everything a manifest knows. Two sentences fit.
@@ -256,8 +283,39 @@ def unreleased(repo=REPO):
     return [(name, line_of(name, repo)) for name in merge_order(repo)]
 
 
+def check_standing(text, where=STANDING_FILE):
+    """Hold the standing paragraph to its one rule: a need, not news (docs/release.md).
+
+    Raises NotesError naming what was found. `standing` below calls it, so a paragraph that has
+    gone back to naming the Walter release of the day fails on the commit that writes it - in
+    tools/verify.ps1 and in CI, through tools/release/selfcheck.py - rather than in the body of a
+    release somebody reads six weeks later. A release-notes/vX.Y.Z.md already published is never
+    held to it: what a release said is what it said, and `hand_written` is what reads those.
+    """
+    for word in STANDING_FORBIDDEN_WORDS:
+        found = re.search(r"\b%s\b" % word, text, re.IGNORECASE)
+        if found:
+            raise NotesError(
+                "%s says %r. The standing paragraph names the Walter an image *needs* - the least "
+                "link version and the release that first spoke it - and never which Walter release "
+                "is the newest, because this repository cannot see the other's releases and a "
+                "release of this one is not published again when it publishes (docs/release.md, "
+                "*The notes*)." % (where, found.group(0)))
+    for what, pattern in STANDING_DATES:
+        found = pattern.search(text)
+        if found:
+            raise NotesError(
+                "%s carries %s (%r). A need has no date: the standing paragraph is what every "
+                "release body repeats, and a day written into it is wrong by the next release of "
+                "the other box (docs/release.md, *The notes*)." % (where, what, found.group(0)))
+    return text
+
+
 def standing(repo=REPO):
-    """release-notes/standing.md: what every top repeats and no manifest can generate."""
+    """release-notes/standing.md: what every top repeats and no manifest can generate.
+
+    Held to `check_standing`: a need, not news.
+    """
     path = os.path.join(repo, *STANDING_FILE.split("/"))
     if not os.path.isfile(path):
         raise NotesError(
@@ -268,7 +326,7 @@ def standing(repo=REPO):
         text = fh.read()
     if not text.strip():
         raise NotesError("%s holds nothing." % STANDING_FILE)
-    return text.strip() + "\n"
+    return check_standing(text.strip()) + "\n"
 
 
 def compiled_top(repo=REPO, version=None):
